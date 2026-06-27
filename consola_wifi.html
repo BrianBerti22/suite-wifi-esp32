@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consola RF — Auditoría WiFi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0E1419; --panel:#161E26; --panel2:#1B252E; --line:#283642;
+    --txt:#E6EDF2; --mut:#7E91A0; --dim:#56697A;
+    --teal:#3FB8C4; --amber:#E8923C; --green:#5FB97D; --red:#E2574B;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --disp:'Space Grotesk',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--txt);
+    font-family:var(--disp); font-size:15px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--teal)}
+  .wrap{max-width:1180px; margin:0 auto; padding:20px 22px 60px}
+
+  header{display:flex; align-items:center; gap:18px; flex-wrap:wrap; padding:6px 0 18px; border-bottom:1px solid var(--line); margin-bottom:20px}
+  .brand{display:flex; flex-direction:column; gap:2px}
+  .brand h1{font-size:19px; font-weight:600; letter-spacing:-.01em; margin:0}
+  .brand span{font-family:var(--mono); font-size:11.5px; color:var(--dim); letter-spacing:.08em; text-transform:uppercase}
+  .spacer{flex:1}
+  .statusdot{display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12.5px; color:var(--mut)}
+  .dot{width:9px; height:9px; border-radius:50%; background:var(--dim); transition:.3s}
+  .dot.on{background:var(--green); box-shadow:0 0 10px var(--green)}
+  button{font-family:var(--disp); cursor:pointer; border:none; border-radius:8px; transition:.15s}
+  button:focus-visible{outline:2px solid var(--teal); outline-offset:2px}
+  .btn-conn{background:var(--teal); color:#06222A; font-weight:600; padding:9px 18px; font-size:14px}
+  .btn-conn.dis{background:var(--panel2); color:var(--mut); border:1px solid var(--line)}
+  .btn-conn:hover{filter:brightness(1.08)}
+
+  .stats{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:20px}
+  .stat{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px}
+  .stat .k{font-family:var(--mono); font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em}
+  .stat .v{font-family:var(--mono); font-size:24px; font-weight:600; margin-top:4px; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .stat .v.amber{color:var(--amber)} .stat .v.teal{color:var(--teal)}
+  .spark{width:100%; height:34px; display:block; margin-top:6px}
+
+  .grid{display:grid; grid-template-columns:1.5fr 1fr; gap:20px; align-items:start}
+  @media(max-width:880px){ .grid{grid-template-columns:1fr} .stats{grid-template-columns:1fr} }
+
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden}
+  .phead{display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line)}
+  .phead h2{font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--mut); margin:0}
+  .pbody{padding:14px 16px}
+
+  /* signal bars */
+  .sig{display:flex; flex-direction:column; gap:9px}
+  .sigrow{cursor:pointer; padding:2px 0}
+  .sigrow .top{display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:4px}
+  .sigrow .name{font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .sigrow .meta{font-family:var(--mono); font-size:11.5px; color:var(--mut); white-space:nowrap}
+  .track{height:8px; background:var(--panel2); border-radius:5px; overflow:hidden}
+  .fill{height:100%; border-radius:5px; background:var(--teal); transition:width .6s ease}
+  .sigrow.tgt .name{color:var(--amber); font-weight:600}
+  .sigrow.tgt .fill{background:var(--amber); animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+  .empty{color:var(--dim); font-family:var(--mono); font-size:12.5px; padding:10px 2px}
+
+  /* controls */
+  .cmds{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .cmd{padding:11px 10px; background:var(--panel2); color:var(--txt); border:1px solid var(--line); font-weight:500; font-size:14px}
+  .cmd:hover:not(:disabled){border-color:var(--teal); color:var(--teal)}
+  .cmd.attack:hover:not(:disabled){border-color:var(--amber); color:var(--amber)}
+  .cmd.stop{grid-column:1/3; background:transparent; border-color:var(--red); color:var(--red)}
+  .cmd.stop:hover:not(:disabled){background:var(--red); color:#2A0B08}
+  .cmd:disabled{opacity:.38; cursor:not-allowed}
+
+  .lights{display:flex; gap:7px; flex-wrap:wrap; margin-top:4px}
+  .lt{font-family:var(--mono); font-size:11px; padding:5px 9px; border-radius:6px; background:var(--panel2); color:var(--dim); border:1px solid var(--line); letter-spacing:.04em}
+  .lt.on{background:rgba(95,185,125,.14); color:var(--green); border-color:rgba(95,185,125,.4)}
+  .lt.pm.on{background:rgba(232,146,60,.14); color:var(--amber); border-color:rgba(232,146,60,.4)}
+
+  /* log */
+  .log{font-family:var(--mono); font-size:12px; line-height:1.65; height:200px; overflow-y:auto; padding:10px 14px; background:#0B1116}
+  .log div{white-space:pre-wrap; word-break:break-word}
+  .log .ev{color:var(--teal)}
+  .log .sent{color:var(--amber)}
+  .log .hit{color:var(--green); font-weight:500}
+  .log .sys{color:var(--dim)}
+
+  .console{margin-top:20px}
+  .cline{display:flex; gap:0; border-top:1px solid var(--line)}
+  .cline input{flex:1; background:#0B1116; border:none; color:var(--txt); font-family:var(--mono); font-size:13px; padding:11px 14px}
+  .cline input:focus{outline:none}
+  .cline button{background:var(--panel2); color:var(--mut); padding:0 18px; border-radius:0}
+  .cline button:hover{color:var(--teal)}
+
+  .hint{font-family:var(--mono); font-size:12px; color:var(--dim); margin-top:16px; line-height:1.7}
+  .nosupport{display:none; background:rgba(226,87,75,.1); border:1px solid var(--red); color:#F3A9A2; padding:14px 16px; border-radius:10px; font-family:var(--mono); font-size:13px; margin-bottom:18px}
+  .rtools{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px}
+  .rtools input{background:#0B1116; border:1px solid var(--line); color:var(--txt); font-family:var(--mono); font-size:13px; padding:8px 10px; border-radius:7px; width:140px}
+  .tbtn{background:var(--panel2); color:var(--txt); border:1px solid var(--line); padding:9px 13px; font-size:13px}
+  .tbtn:hover{border-color:var(--teal); color:var(--teal)}
+  .rhint{font-family:var(--mono); font-size:11.5px; color:var(--dim); margin-left:auto}
+  .bandnote{display:flex; align-items:flex-start; gap:9px; font-size:12.5px; color:var(--mut); line-height:1.55; padding:10px 12px; margin-bottom:14px; background:rgba(63,184,196,.07); border:1px solid rgba(63,184,196,.25); border-radius:8px}
+  .bandnote b{color:var(--teal); font-weight:600}
+  .bdot{flex:none; width:8px; height:8px; border-radius:50%; background:var(--teal); margin-top:5px}
+  .devlist{display:flex; flex-direction:column; gap:8px}
+  .dev{display:grid; grid-template-columns:155px 1fr 130px 156px; gap:12px; align-items:center; padding:9px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:8px}
+  .dev .mac{font-family:var(--mono); font-size:12.5px; color:var(--mut)}
+  .dev .nm{background:#0B1116; border:1px solid var(--line); color:var(--txt); font-family:var(--disp); font-size:13.5px; padding:7px 9px; border-radius:6px; width:100%}
+  .dev .meta{font-family:var(--mono); font-size:11px; color:var(--dim); line-height:1.5}
+  .dev .tag{display:flex; gap:6px}
+  .tagbtn{flex:1; padding:6px 0; font-size:12px; background:transparent; border:1px solid var(--line); color:var(--mut); border-radius:6px}
+  .tagbtn.allow.on{background:rgba(95,185,125,.16); color:var(--green); border-color:rgba(95,185,125,.45)}
+  .tagbtn.block.on{background:rgba(226,87,75,.16); color:var(--red); border-color:rgba(226,87,75,.45)}
+  @media(max-width:680px){ .dev{grid-template-columns:1fr 1fr; gap:8px} }
+  @media(prefers-reduced-motion:reduce){ .fill,.sigrow.tgt .fill{animation:none; transition:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Consola RF</h1>
+      <span>auditoría wifi · esp32</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="statusdot"><span class="dot" id="dot"></span><span id="connlbl">desconectado</span></div>
+    <button class="btn-conn dis" id="connbtn">Conectar ESP32</button>
+  </header>
+
+  <div class="nosupport" id="nosupport">
+    Tu navegador no soporta Web Serial. Abrí esta página en <b>Chrome</b>, <b>Edge</b> o <b>Brave</b>.
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Paquetes capturados</div><div class="v teal" id="s-pkt">—</div>
+      <canvas class="spark" id="spark" width="600" height="34"></canvas></div>
+    <div class="stat"><div class="k">Modo activo</div><div class="v" id="s-mode">—</div></div>
+    <div class="stat"><div class="k">Objetivo</div><div class="v amber" id="s-target">ninguno</div></div>
+  </div>
+
+  <div class="grid">
+    <div style="display:flex; flex-direction:column; gap:20px">
+      <div class="panel">
+        <div class="phead"><h2>Señal de access points</h2><h2 style="color:var(--dim)" id="apcount">0</h2></div>
+        <div class="pbody"><div class="sig" id="sig"><div class="empty">Conectá el ESP32 para ver los APs…</div></div></div>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:20px">
+      <div class="panel">
+        <div class="phead"><h2>Comandos</h2></div>
+        <div class="pbody">
+          <div class="cmds">
+            <button class="cmd" id="c-scan" disabled>Escanear todo</button>
+            <button class="cmd attack" id="c-deauth" disabled>Deauth</button>
+            <button class="cmd attack" id="c-handshake" disabled>Capturar handshake</button>
+            <button class="cmd attack" id="c-pmkid" disabled>Capturar PMKID</button>
+            <button class="cmd" id="c-dump" disabled>Volcar handshake</button>
+            <button class="cmd" id="c-pmkiddump" disabled>Volcar PMKID</button>
+            <button class="cmd stop" id="c-stop" disabled>Detener</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="phead"><h2>Estado del handshake</h2></div>
+        <div class="pbody">
+          <div class="lights">
+            <span class="lt" id="l-m1">M1</span>
+            <span class="lt" id="l-m2">M2</span>
+            <span class="lt" id="l-m3">M3</span>
+            <span class="lt" id="l-m4">M4</span>
+            <span class="lt" id="l-beacon">BEACON</span>
+            <span class="lt pm" id="l-pmkid">PMKID</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="phead"><h2>Eventos</h2></div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:20px">
+    <div class="phead"><h2>Dispositivos de mi red</h2><h2 style="color:var(--dim)" id="devcount">0</h2></div>
+    <div class="pbody">
+      <div class="rtools">
+        <input id="routerip" value="192.168.0.1" spellcheck="false" aria-label="IP del router">
+        <button class="tbtn" id="openrouter">Abrir panel del router</button>
+        <button class="tbtn" id="copymacs">Copiar lista para filtrar</button>
+        <span class="rhint">nombrá y etiquetá · el bloqueo real se aplica en el router</span>
+      </div>
+      <div class="bandnote">
+        <span class="bdot"></span>
+        Acá solo ves los dispositivos de <b>2.4 GHz</b> que el ESP32 alcanza a oír. Los de <b>5 GHz</b> son invisibles para la placa — para verlos, abrí el panel del router.
+      </div>
+      <div id="devlist" class="devlist"><div class="empty">Fijá tu red como objetivo para ver sus dispositivos…</div></div>
+    </div>
+  </div>
+
+  <div class="panel console">
+    <div class="phead"><h2>Consola serie</h2><h2 style="color:var(--dim)">enter para enviar</h2></div>
+    <div class="cline">
+      <input id="cmdinput" placeholder="escribí un comando (help, target 2, deauth…)" disabled autocomplete="off">
+      <button id="cmdsend">Enviar</button>
+    </div>
+  </div>
+
+  <div class="hint">
+    Abrí esta página en Chrome/Brave/Edge y tocá “Conectar ESP32”. Elegí el puerto COM de tu placa.
+    Si los volcados (handshake / PMKID) aparecen en eventos, copialos para procesarlos con text2pcap o hashcat.
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let port=null, writer=null, reader=null, keepReading=false;
+let state = { target:"", mode:"libre", aps:[] };
+let hs = {m1:false,m2:false,m3:false,m4:false,beacon:false,pmkid:false};
+let pktHist = [], lastPkt=null;
+
+if(!('serial' in navigator)){ $('nosupport').style.display='block'; }
+
+$('connbtn').addEventListener('click', ()=> port ? disconnect() : connect());
+
+async function connect(){
+  try{
+    port = await navigator.serial.requestPort();
+    await port.open({baudRate:115200});
+    writer = port.writable.getWriter();
+    keepReading=true; readLoop();
+    setConnected(true);
+    logLine('conectado al puerto serie','sys');
+  }catch(e){ logLine('no se pudo conectar: '+e.message,'sys'); port=null; }
+}
+
+async function disconnect(){
+  keepReading=false;
+  try{ if(reader){ await reader.cancel(); } }catch(e){}
+  try{ if(writer){ writer.releaseLock(); } }catch(e){}
+  try{ if(port){ await port.close(); } }catch(e){}
+  port=null; writer=null; reader=null;
+  setConnected(false); logLine('desconectado','sys');
+}
+
+async function readLoop(){
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable).catch(()=>{});
+  reader = decoder.readable.getReader();
+  let buf='';
+  while(keepReading){
+    let res;
+    try{ res = await reader.read(); }catch(e){ break; }
+    if(res.done) break;
+    buf += res.value;
+    let i;
+    while((i=buf.indexOf('\n'))>=0){
+      const line = buf.slice(0,i).replace(/\r$/,'');
+      buf = buf.slice(i+1);
+      handleLine(line);
+    }
+  }
+}
+
+async function send(cmd){
+  if(!writer){ return; }
+  try{
+    await writer.write(new TextEncoder().encode(cmd+'\n'));
+    logLine('› '+cmd,'sent');
+  }catch(e){ logLine('error al enviar: '+e.message,'sys'); }
+}
+
+function handleLine(line){
+  if(line.startsWith('#JSON')){
+    try{ applyTelemetry(JSON.parse(line.slice(5))); }catch(e){}
+    return;
+  }
+  if(line.startsWith('>>')){
+    const m = line.toUpperCase();
+    let cls='ev';
+    if(/EAPOL M(\d)/.test(line)){ const n=line.match(/EAPOL M(\d)/)[1]; hs['m'+n]=true; cls='hit'; renderLights(); }
+    if(m.includes('HANDSHAKE COMPLETO')){ cls='hit'; }
+    if(m.includes('PMKID CAPTURADO')){ hs.pmkid=true; cls='hit'; renderLights(); }
+    if(m.includes('CAPTURA HANDSHAKE')){ hs={m1:false,m2:false,m3:false,m4:false,beacon:false,pmkid:hs.pmkid}; renderLights(); }
+    logLine(line,cls);
+    return;
+  }
+  if(line.trim()==='') return;
+  logLine(line,'');
+}
+
+function applyTelemetry(d){
+  $('s-pkt').textContent = (d.pkt??0).toLocaleString('es');
+  state.mode = d.mode||'libre';
+  $('s-mode').textContent = state.mode;
+  $('s-mode').className = 'v ' + (state.mode==='libre'?'':'amber');
+  state.target = d.target||'';
+  $('s-target').textContent = state.target || 'ninguno';
+  state.aps = d.aps||[];
+  pushSpark(d.pkt??0);
+  renderSignal();
+  renderClients(d.clients||[]);
+  updateButtons();
+}
+
+function renderSignal(){
+  const el=$('sig'); const aps=[...state.aps].sort((a,b)=>b.rssi-a.rssi);
+  $('apcount').textContent = aps.length;
+  if(!aps.length){ el.innerHTML='<div class="empty">Sin APs todavía…</div>'; return; }
+  el.innerHTML='';
+  for(const ap of aps){
+    const pct = Math.max(3, Math.min(100, (ap.rssi+95)/65*100));
+    const row=document.createElement('div');
+    row.className='sigrow'+(ap.tgt?' tgt':'');
+    row.onclick=()=>send('target '+ap.i);
+    row.innerHTML=`<div class="top">
+        <span class="name">${escapeHtml(ap.ssid||'<oculta>')}</span>
+        <span class="meta">${ap.rssi} dBm · ch ${ap.ch}${ap.pmkid?' · PMKID':''}</span>
+      </div><div class="track"><div class="fill" style="width:${pct}%"></div></div>`;
+    el.appendChild(row);
+  }
+}
+
+function renderLights(){
+  for(const k of ['m1','m2','m3','m4','beacon','pmkid']){
+    const el=$('l-'+k); if(!el) continue;
+    el.classList.toggle('on', !!hs[k]);
+  }
+}
+
+function updateButtons(){
+  const conn=!!port; const hasTarget=!!state.target;
+  $('c-scan').disabled=!conn;
+  $('c-dump').disabled=!conn;
+  $('c-pmkiddump').disabled=!conn;
+  $('c-stop').disabled=!conn;
+  for(const id of ['c-deauth','c-handshake','c-pmkid']) $(id).disabled = !(conn && hasTarget);
+}
+
+// packet-rate sparkline
+function pushSpark(pkt){
+  if(lastPkt!==null){ pktHist.push(Math.max(0,pkt-lastPkt)); if(pktHist.length>80) pktHist.shift(); }
+  lastPkt=pkt; drawSpark();
+}
+function drawSpark(){
+  const c=$('spark'), x=c.getContext('2d'); const w=c.width,h=c.height;
+  x.clearRect(0,0,w,h); if(pktHist.length<2) return;
+  const max=Math.max(...pktHist,1); const step=w/(pktHist.length-1);
+  x.beginPath();
+  pktHist.forEach((v,i)=>{ const px=i*step, py=h-(v/max)*(h-4)-2; i?x.lineTo(px,py):x.moveTo(px,py); });
+  x.strokeStyle='#3FB8C4'; x.lineWidth=1.5; x.lineJoin='round'; x.stroke();
+}
+
+function logLine(t,cls){
+  const l=$('log'); const d=document.createElement('div');
+  if(cls) d.className=cls; d.textContent=t; l.appendChild(d);
+  while(l.children.length>250) l.removeChild(l.firstChild);
+  l.scrollTop=l.scrollHeight;
+}
+function escapeHtml(s){ return (s+'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+const OUI={'F4:F5:E8':'Google','3C:5A:B4':'Google','DC:A6:32':'Raspberry Pi','B8:27:EB':'Raspberry Pi','A4:83:E7':'Apple','D0:03:4B':'Apple','8C:85:90':'Apple','5C:CF:7F':'Espressif','24:6F:28':'Espressif','EC:FA:BC':'Espressif'};
+function ouiName(mac){ return OUI[mac.slice(0,8).toUpperCase()]||''; }
+function devStore(){ try{ return JSON.parse(localStorage.getItem('rfdev')||'{}'); }catch(e){ return {}; } }
+function devSave(o){ try{ localStorage.setItem('rfdev',JSON.stringify(o)); }catch(e){} }
+function devSet(mac,f,v){ const o=devStore(); o[mac]=o[mac]||{}; o[mac][f]=v; devSave(o); }
+function devGet(mac){ return devStore()[mac]||{}; }
+
+let lastDevKey='', devRefs={};
+function renderClients(clients){
+  $('devcount').textContent=clients.length;
+  const list=$('devlist');
+  if(!state.target){ list.innerHTML='<div class="empty">Fijá tu red (tu Fibertel) como objetivo para ver sus dispositivos…</div>'; lastDevKey=''; return; }
+  if(!clients.length){ list.innerHTML='<div class="empty">Sin dispositivos detectados todavía…</div>'; lastDevKey=''; return; }
+  const key=clients.map(c=>c.mac).sort().join();
+  if(key!==lastDevKey){
+    lastDevKey=key; list.innerHTML=''; devRefs={};
+    for(const c of clients){
+      const d=devGet(c.mac);
+      const vendor=c.rnd?'MAC aleatoria':(ouiName(c.mac)||'MAC real');
+      const row=document.createElement('div'); row.className='dev';
+      row.innerHTML=`<span class="mac">${c.mac}</span>
+        <input class="nm" placeholder="poné un nombre…" value="${escapeHtml(d.name||'')}">
+        <span class="meta">${vendor}<br>${c.rssi} dBm · ch ${c.ch}</span>
+        <div class="tag">
+          <button class="tagbtn allow${d.tag==='allow'?' on':''}">Permitir</button>
+          <button class="tagbtn block${d.tag==='block'?' on':''}">Bloquear</button>
+        </div>`;
+      const nm=row.querySelector('.nm');
+      nm.addEventListener('change',()=>devSet(c.mac,'name',nm.value));
+      const [aB,bB]=row.querySelectorAll('.tagbtn');
+      aB.onclick=()=>{ const on=!aB.classList.contains('on'); devSet(c.mac,'tag',on?'allow':''); aB.classList.toggle('on',on); bB.classList.remove('on'); };
+      bB.onclick=()=>{ const on=!bB.classList.contains('on'); devSet(c.mac,'tag',on?'block':''); bB.classList.toggle('on',on); aB.classList.remove('on'); };
+      list.appendChild(row);
+      devRefs[c.mac]={meta:row.querySelector('.meta')};
+    }
+  } else {
+    for(const c of clients){ const r=devRefs[c.mac]; if(r){ const v=c.rnd?'MAC aleatoria':(ouiName(c.mac)||'MAC real'); r.meta.innerHTML=`${v}<br>${c.rssi} dBm · ch ${c.ch}`; } }
+  }
+}
+
+function setConnected(on){
+  $('dot').classList.toggle('on',on);
+  $('connlbl').textContent = on?'conectado':'desconectado';
+  const b=$('connbtn'); b.textContent = on?'Desconectar':'Conectar ESP32'; b.classList.toggle('dis',!on);
+  $('cmdinput').disabled=!on;
+  updateButtons();
+}
+
+$('c-scan').onclick      =()=>send('all');
+$('c-deauth').onclick    =()=>send('deauth');
+$('c-handshake').onclick =()=>send('handshake');
+$('c-pmkid').onclick     =()=>send('pmkid');
+$('c-dump').onclick      =()=>send('dump');
+$('c-pmkiddump').onclick =()=>send('pmkiddump');
+$('c-stop').onclick      =()=>send('stop');
+
+$('cmdsend').onclick=()=>{ const v=$('cmdinput').value.trim(); if(v){ send(v); $('cmdinput').value=''; } };
+$('cmdinput').addEventListener('keydown',e=>{ if(e.key==='Enter'){ const v=e.target.value.trim(); if(v){ send(v); e.target.value=''; } } });
+
+$('openrouter').onclick=()=>{ const ip=$('routerip').value.trim()||'192.168.0.1'; window.open('http://'+ip,'_blank'); };
+$('copymacs').onclick=()=>{
+  const o=devStore();
+  const blocked=Object.entries(o).filter(([m,v])=>v.tag==='block').map(([m,v])=>m+(v.name?'   # '+v.name:''));
+  if(!blocked.length){ logLine('marcá dispositivos como "Bloquear" para armar la lista','sys'); return; }
+  const txt=blocked.join('\n');
+  navigator.clipboard.writeText(txt)
+    .then(()=>logLine('lista de '+blocked.length+' MAC(s) copiada — pegala en el filtrado MAC del router','hit'))
+    .catch(()=>logLine('MACs a bloquear: '+blocked.join(' | '),'sys'));
+};
+</script>
+</body>
+</html>

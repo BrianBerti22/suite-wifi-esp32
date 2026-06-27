@@ -1,0 +1,31 @@
+# Carpetas de compilación de Arduino
+build/
+*.bin
+*.elf
+*.hex
+*.map
+*.d.o
+*.o
+
+# Archivos temporales del IDE
+.vscode/
+*.tmp
+*.bak
+*.swp
+
+# Capturas y volcados de prueba (no subir handshakes ni datos sensibles)
+*.pcap
+*.pcapng
+handshake.txt
+*.22000
+*.hccapx
+
+# Diccionarios (suelen ser enormes; no van al repo)
+rockyou.txt
+*.dict
+*.wordlist
+
+# Sistema operativo
+Thumbs.db
+.DS_Store
+desktop.ini
